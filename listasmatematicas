@@ -1,0 +1,227 @@
+
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jogo de Matemática</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background:rgb(1, 7, 12);
+      margin: 0;
+      padding: 20px;
+      text-align: center;
+    }
+    .container {
+      max-width: 700px;
+      margin: auto;
+      background: linear-gradient(135deg, #00ff88, #fff933);
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 0 15px rgba(0,0,0,0.2);
+    }
+    select, button, input {
+      margin: 10px;
+      padding: 10px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+    }
+    .question {
+      margin: 15px 0;
+    }
+    .correct {
+      color: green;
+    }
+    .wrong {
+      color: red;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Jogo de Matemática</h1>
+    <label for="operation">Tipo de operação:</label>
+    <select id="operation">
+      <option value="mixed">Misto</option>
+      <option value="+">Soma</option>
+      <option value="-">Subtração</option>
+      <option value="*">Multiplicação</option>
+      <option value="/">Divisão</option>
+    </select>
+    <label for="level">Nível:</label>
+    <select id="level">
+      <option value="1">Fácil</option>
+      <option value="2">Médio</option>
+      <option value="3">Difícil</option>
+      <option value="4">Avançado</option>
+      <option value="auto">Automático</option>
+    </select>
+    <br>
+    <button onclick="startGame()">Iniciar</button>
+    <button onclick="showAnswers()">Ver Respostas</button>
+    <button onclick="generatePDF()">Gerar PDF para Impressão</button>
+    <p><strong>Tempo:</strong> <span id="timer">0</span> segundos</p>
+    <form id="quiz"></form>
+    <div id="result"></div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script>
+    const quiz = document.getElementById("quiz");
+    const timerEl = document.getElementById("timer");
+    const result = document.getElementById("result");
+    let questions = [];
+    let timer = 0;
+    let interval;
+    let autoLevel = 1;
+
+    function generateOperands(level, operator) {
+      let a, b;
+      if (level === "1") {
+        if (operator === "/") {
+          b = Math.floor(Math.random() * 9) + 1;
+          a = b * Math.floor(Math.random() * 10 + 1);
+        } else {
+          const useTwoDigit = Math.random() > 0.5;
+          if (useTwoDigit) {
+            a = Math.floor(Math.random() * 90) + 10;
+            b = Math.floor(Math.random() * 10);
+          } else {
+            a = Math.floor(Math.random() * 10);
+            b = Math.floor(Math.random() * 90) + 10;
+          }
+        }
+      } else {
+        a = Math.floor(Math.random() * 100);
+        b = Math.floor(Math.random() * 100);
+        if (operator === "/") {
+          b = Math.floor(Math.random() * 9) + 1;
+          a = b * Math.floor(Math.random() * 11);
+        }
+      }
+      return [a, b];
+    }
+
+    function generateQuestion(op, level) {
+      let operator = op;
+      if (op === 'mixed') {
+        const ops = ['+', '-', '*', '/'];
+        operator = ops[Math.floor(Math.random() * ops.length)];
+      }
+
+      let a, b, answer;
+      do {
+        [a, b] = generateOperands(level, operator);
+        switch (operator) {
+          case '+': answer = a + b; break;
+          case '-': answer = a - b; break;
+          case '*': answer = a * b; break;
+          case '/': answer = a / b; break;
+        }
+      } while (
+        !Number.isInteger(a) ||
+        !Number.isInteger(b) ||
+        !Number.isInteger(answer) ||
+        a < 0 ||
+        b < 0 ||
+        answer < 0 ||
+        (level === "1" && answer > 100)
+      );
+
+      let questionText = `${a} ${operator} ${b}`;
+      return { questionText, answer };
+    }
+
+    function startGame() {
+      questions = [];
+      quiz.innerHTML = '';
+      result.innerHTML = '';
+      timer = 0;
+      clearInterval(interval);
+      timerEl.textContent = timer;
+      interval = setInterval(() => {
+        timer++;
+        timerEl.textContent = timer;
+      }, 1000);
+
+      let operation = document.getElementById("operation").value;
+      let level = document.getElementById("level").value;
+      if (level === "auto") level = autoLevel.toString();
+
+      for (let i = 0; i < 20; i++) {
+        let q = generateQuestion(operation, level);
+        questions.push(q);
+        let div = document.createElement("div");
+        div.classList.add("question");
+        div.innerHTML = `<label>${i + 1}) ${q.questionText} = <input type="number" id="q${i}" /></label>`;
+        quiz.appendChild(div);
+      }
+    }
+
+    function showAnswers() {
+      let score = 0;
+      result.innerHTML = '<h3>Respostas:</h3>';
+      questions.forEach((q, i) => {
+        const userAnswer = Number(document.getElementById(`q${i}`).value);
+        const isCorrect = userAnswer === q.answer;
+        if (isCorrect) score++;
+        result.innerHTML += `<p class="${isCorrect ? 'correct' : 'wrong'}">${i + 1}) ${q.questionText} = ${q.answer} | Sua resposta: ${userAnswer} ${isCorrect ? '✔️' : '❌'}</p>`;
+      });
+      result.innerHTML += `<h3>Acertos: ${score}/20</h3>`;
+      clearInterval(interval);
+
+      let level = document.getElementById("level").value;
+      if (level === "auto" && score >= 15 && autoLevel < 4) autoLevel++;
+    }
+
+    async function generatePDF() {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+      const operation = document.getElementById("operation").value;
+      let level = document.getElementById("level").value;
+      if (level === "auto") level = autoLevel.toString();
+
+      const questionsPerLine = 4;
+      const linesPerPage = 25;
+      const totalQuestions = questionsPerLine * linesPerPage;
+      let generatedQuestions = [];
+
+      for (let i = 0; i < totalQuestions; i++) {
+        const q = generateQuestion(operation, level);
+        generatedQuestions.push(`${i + 1}) ${q.questionText} = ________`);
+      }
+
+      doc.setFontSize(12);
+      doc.text("Nome: __________________________________________", 10, 10);
+      doc.text("Data: _____________", 160, 10);
+      doc.text("Início: ____:____:____    Fim: ____:____:____", 10, 20);
+
+      const colSpacing = 48; // espaçamento horizontal entre colunas
+      const baseX = [10, 10 + colSpacing, 10 + colSpacing * 2, 10 + colSpacing * 3];
+      let y = 30;
+
+      for (let i = 0; i < linesPerPage; i++) {
+        for (let col = 0; col < questionsPerLine; col++) {
+          const index = i * questionsPerLine + col;
+          if (generatedQuestions[index]) {
+            doc.text(generatedQuestions[index], baseX[col], y);
+          }
+        }
+        y += 10;
+        if (y > 280) {
+          doc.addPage();
+          doc.setFontSize(12);
+          doc.text("Nome: __________________________________________", 10, 10);
+          doc.text("Data: _____________", 160, 10);
+          doc.text("Início: ____:____:____    Fim: ____:____:____", 10, 20);
+          y = 30;
+        }
+      }
+
+      doc.save("exercicios_matematica.pdf");
+    }
+  </script>
+</body>
+</html>
